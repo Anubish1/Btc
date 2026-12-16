@@ -68,11 +68,13 @@ async function load(){
   const d=await get(tf+'&limit=1000');
   if(id!=run)return;K=d;off=0;yz=1;yoff=0;calc();draw();
 }
+const MS={'15m':9e5,'4h':144e5,'1d':864e5};
+function cd(){const r=Math.max(0,K.at(-1).t+MS[tf]-Date.now()),s=Math.floor(r/1e3),h=Math.floor(s/3600),m=Math.floor(s%3600/60),q=s%60,p=n=>String(n).padStart(2,'0');return (h?h+':':'')+p(m)+':'+p(q)}
 let busy=false;
 async function tick(){
   const id=run;if(!K.length||busy)return;busy=true;
   try{const d=await get(tf+'&limit=3');if(id!=run)return;
-    for(const n of d){const i=K.findIndex(k=>k.t==n.t);if(i>=0)K[i]=n;else if(n.t>K.at(-1).t){K.push(n);if(off)off++}}
+    for(const n of d){const i=K.findIndex(k=>k.t==n.t);if(i>=0)K[i]=n;else if(n.t>K.at(-1).t){K.push(n);if(off>0)off++}}
     calc();draw()}catch(e){}
   busy=false;
 }
@@ -82,9 +84,9 @@ function draw(){
   cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
   if(!K.length)return;
   count=Math.max(20,Math.min(400,count,K.length));
-  off=Math.max(0,Math.min(K.length-count,off));
-  const end=K.length-Math.round(off),start=Math.max(0,end-Math.round(count)),V=K.slice(start,end);
-  const R=64,w=W-R,vh=H*.16,ph=H-vh-22,step=w/V.length;
+  off=Math.max(-Math.round(count*.8),Math.min(K.length-count,off));
+  const cn=Math.round(count),end=K.length-Math.round(off),start=Math.max(0,end-cn),V=K.slice(start,Math.min(end,K.length));
+  const R=64,w=W-R,vh=H*.16,ph=H-vh-22,step=w/cn;
   let lo=Math.min(...V.map(k=>k.l)),hi=Math.max(...V.map(k=>k.h));
   const pad=(hi-lo)*.05||1;lo-=pad;hi+=pad;
   const dlo=lo,bs=(hi-lo)/60,mid=(hi+lo)/2+yoff*(hi-lo),half=(hi-lo)/2*yz;lo=mid-half;hi=mid+half;
@@ -111,14 +113,14 @@ function draw(){
     for(const p in EMAS){if(!show[p])continue;x.strokeStyle=EMAS[p];x.lineWidth=1.3;x.beginPath();let on=false;
       V.forEach((k,i)=>{const e=ema[p][start+i];if(e==null)return;on?x.lineTo(X(i),Y(e)):x.moveTo(X(i),Y(e));on=true});x.stroke()}
     x.restore();
-    let lx=6;for(const p in EMAS){if(!show[p]||ema[p][end-1]==null)continue;x.fillStyle=EMAS[p];x.fillText('EMA '+p,lx,10);lx+=54}}
+    let lx=6;for(const p in EMAS){if(!show[p]||ema[p][start+V.length-1]==null)continue;x.fillStyle=EMAS[p];x.fillText('EMA '+p,lx,10);lx+=54}}
   if(poc&&Y(poc)>=0&&Y(poc)<=ph){x.fillStyle='#ffd23f';for(let i=0;i<w;i+=8)x.fillRect(i,Y(poc),4,1);x.fillText('POC '+usd(poc),6,Y(poc)-8)}
   const last=K.at(-1),ly=Y(last.c);
-  if(ly>=0&&ly<=ph){x.fillStyle=last.c>=last.o?'#c3ccd8':'#5b6677';x.fillRect(w,ly-8,R,16);x.fillStyle=last.c>=last.o?'#000':'#fff';x.fillText(usd(last.c),w+6,ly)}
+  if(ly>=0&&ly<=ph){x.fillStyle=last.c>=last.o?'#c3ccd8':'#5b6677';x.fillRect(w,ly-8,R,16);x.fillStyle=last.c>=last.o?'#000':'#fff';x.fillText(usd(last.c),w+6,ly);x.fillStyle='#ffd23f';x.fillText(cd(),w+6,ly+16)}
   x.fillStyle='#8a97a8';
   const f=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-  x.fillText(f(V[0].t),4,H-8);x.textAlign='right';x.fillText(f(V.at(-1).t),w,H-8);x.textAlign='left';
-  info.textContent=(live?'BTC/USDT live (Binance): ':'KEINE VERBINDUNG, DEMODATEN: ')+usd(last.c)+', Volumen laufende Kerze: '+Math.round(last.r*100)+' %';
+  x.fillText(f(V[0].t),4,H-8);x.textAlign='right';x.fillText(f(V.at(-1).t),Math.min(w,X(V.length-1)+30),H-8);x.textAlign='left';
+  info.textContent=(live?'BTC/USDT live (Binance): ':'KEINE VERBINDUNG, DEMODATEN: ')+usd(last.c)+' | Kerze schließt in '+cd()+' | Vol. '+Math.round(last.r*100)+' %';
 }
 
 // Ziehen = verschieben, zwei Finger oder Mausrad = zoomen
@@ -141,7 +143,7 @@ addEventListener('mouseup',()=>mouse=false);
 addEventListener('mousemove',e=>{if(mouse)move(pts([e]))});
 cv.addEventListener('wheel',e=>{e.preventDefault();count*=e.deltaY>0?1.1:.9;draw()},{passive:false});
 addEventListener('resize',draw);
-btn('−',()=>{count*=1.35;draw()});btn('+',()=>{count/=1.35;draw()});btn('↕ −',()=>{yz=Math.min(8,yz*1.3);draw()});btn('↕ +',()=>{yz=Math.max(.2,yz/1.3);draw()});btn('Auto',()=>{yz=1;yoff=0;draw()});
+btn('−',()=>{count*=1.35;draw()});btn('+',()=>{count/=1.35;draw()});btn('↕ −',()=>{yz=Math.min(8,yz*1.3);draw()});btn('↕ +',()=>{yz=Math.max(.2,yz/1.3);draw()});btn('Auto',()=>{yz=1;yoff=0;draw()});btn('Jetzt',()=>{off=0;draw()});
 load();setInterval(tick,1000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
